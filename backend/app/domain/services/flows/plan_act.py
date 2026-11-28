@@ -226,13 +226,13 @@ class PlanActFlow(BaseFlow):
         # the correct isolated home directory (UserScopedSandbox provides
         # user_home / upload_dir; fall back to shared defaults otherwise).
         # The environment description must match the sandbox provider that
-        # actually serves this session (E2B Debian microVM vs shared Replit
+        # actually serves this session (E2B Debian microVM vs shared instabox
         # Ubuntu container) — a mismatched prompt makes the agent emit
         # commands and paths that cannot work.
-        user_home = getattr(sandbox, 'user_home', '/home/runner')
-        upload_dir = getattr(sandbox, 'upload_dir', '/home/runner/upload')
-        environment = getattr(sandbox, 'provider', 'replit')
-        # Protected app-source dir: default = Replit layout; overridable per
+        user_home = getattr(sandbox, 'user_home', '/data/users')
+        upload_dir = getattr(sandbox, 'upload_dir', '/data/users/upload')
+        environment = getattr(sandbox, 'provider', 'instabox')
+        # Protected app-source dir: default = instabox layout; overridable per
         # deployment via SANDBOX_PROTECTED_PATHS so the prompt never lies.
         from app.core.config import get_settings as _get_settings
         _protected = (_get_settings().sandbox_protected_paths or "").split(":")[0].strip() or None

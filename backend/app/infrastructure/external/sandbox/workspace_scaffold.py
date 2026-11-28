@@ -10,7 +10,7 @@ Every user workspace ships with an operating manual under
 The source of truth is the repo directory
 ``backend/app/domain/services/agents/manual/`` (plain .md files, git
 diffable). This module copies it INTO the sandbox at user-home setup —
-one code path for both providers (shared Replit container and E2B microVM)
+one code path for both providers (shared instabox container and E2B microVM)
 because it only speaks the sandbox protocol (file_write + exec_command):
 
   1. quick marker check — file_read the hidden project/.manual-version

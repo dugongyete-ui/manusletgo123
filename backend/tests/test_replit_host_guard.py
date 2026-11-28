@@ -48,7 +48,7 @@ class FakeReplitSandbox:
 def isolated_factory(monkeypatch):
     """Reset cached failure state and isolate env between tests."""
     reset_failure_state_for_tests()
-    monkeypatch.setattr(factory_mod, "ReplitSandbox", FakeReplitSandbox)
+    monkeypatch.setattr(factory_mod, "InstaboxSandbox", FakeReplitSandbox)
     yield
     reset_failure_state_for_tests()
 

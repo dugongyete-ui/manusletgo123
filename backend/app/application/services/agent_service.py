@@ -73,7 +73,7 @@ class AgentService:
             session.agent_profile_id = agent_profile_id
         logger.info(f"Created new Session with ID: {session.id} for user: {user_id}")
         await self._session_repository.save(session)
-        # Warm up Replit sandbox in background so the first chat message is not
+        # Warm up instabox sandbox in background so the first chat message is not
         # blocked by the sandbox readiness check.
         asyncio.get_event_loop().create_task(
             self._warmup_sandbox(session.id),

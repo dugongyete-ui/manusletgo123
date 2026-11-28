@@ -26,7 +26,7 @@ from app.domain.services.mcp.environment import (
 )
 from app.domain.services.prompts.system import get_system_prompt
 from app.infrastructure.external.sandbox import sandbox_factory
-from app.infrastructure.external.sandbox.replit_sandbox import ReplitSandbox
+from app.infrastructure.external.sandbox.instabox_sandbox import InstaboxSandbox as ReplitSandbox
 
 
 # ── 1. environment detection ─────────────────────────────────────────────

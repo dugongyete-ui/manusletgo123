@@ -14,18 +14,18 @@ class SandboxAccessDenied(PermissionError):
 
 
 class UserScopedSandbox:
-    """Per-user filesystem isolation wrapper around the shared ReplitSandbox singleton.
+    """Per-user filesystem isolation wrapper around the shared InstaboxSandbox singleton.
 
-    Because Replit runs a single container with one shared sandbox process,
-    all users would otherwise share the same filesystem namespace (/home/runner/).
-    This wrapper gives each user their own working directory:
+    Because the instabox machine runs a single container with one shared
+    sandbox process, all users would otherwise share the same filesystem
+    namespace. This wrapper gives each user their own working directory:
 
-        /home/runner/users/{user_id}/          ← user's home
-        /home/runner/users/{user_id}/upload/   ← file upload landing zone
+        /data/users/{user_id}/          ← user's home
+        /data/users/{user_id}/upload/   ← file upload landing zone
 
     Hard filesystem isolation (Layer 1) is provided by the E2B provider — each
     user gets a whole microVM. This wrapper is the Layer 2 defence for the
-    shared-Replit fallback: every file operation path is validated against
+    shared-instabox fallback: every file operation path is validated against
     the user's home (+ /tmp scratch) and REJECTED otherwise, so one account
     can never read, write, or delete another account's files even when the
     LLM tries (deliberately or through prompt injection).
@@ -40,18 +40,17 @@ class UserScopedSandbox:
 
     # Regex over a raw command string: any reference to the per-user root
     # that is NOT this user's own home is blocked (e.g.
-    # `/home/runner/users/<other_id>/...`). Conservative on purpose.
+    # `/data/users/<other_id>/...`). Conservative on purpose.
     _OTHER_USER_HOME_RE = None  # compiled per-instance (needs user id)
 
     def __init__(self, sandbox, user_id: str) -> None:
         self._inner = sandbox
         self._user_id = user_id
-        # Root is configurable (default matches Replit's /home/runner). Other
-        # environments where /home/runner cannot be created (no permission to
-        # mkdir under /home) can point this at a writable location via the
-        # USER_HOME_ROOT env var — keeping behaviour identical on Replit.
+        # Root is configurable (default is the instabox machine's persistent
+        # 20 GB data disk — NOT the small RAM-backed /tmp). Deployments that
+        # store user homes elsewhere can override it via USER_HOME_ROOT.
         from app.core.config import get_settings
-        root = getattr(get_settings(), "user_home_root", None) or "/home/runner/users"
+        root = getattr(get_settings(), "user_home_root", None) or "/data/users"
         self._user_home = f"{root}/{user_id}"
         self._upload_dir = f"{self._user_home}/upload"
         # Escaped for regex: block /<root>/<other_id> references in commands.
@@ -61,7 +60,7 @@ class UserScopedSandbox:
         )
 
     # ------------------------------------------------------------------
-    # Path validation (hard isolation for the shared-Replit fallback)
+    # Path validation (hard isolation for the shared-instabox fallback)
     # ------------------------------------------------------------------
 
     def _normalize(self, path: str) -> str:
@@ -133,7 +132,7 @@ class UserScopedSandbox:
                 f"mkdir -p '{self._upload_dir}' && chmod 750 '{self._user_home}'"
             )
             # Verify the directories actually exist — mkdir can fail silently
-            # (e.g. no permission to create /home/runner on non-Replit hosts)
+            # (e.g. no permission to create the default root on some hosts)
             # and the agent would then be told to work in a directory that
             # does not exist.
             check = await self._inner._run_admin_cmd(
@@ -352,11 +351,11 @@ class UserScopedSandbox:
     @classmethod
     async def create(cls):
         raise NotImplementedError(
-            "Call ReplitSandbox.create() then wrap with UserScopedSandbox(sandbox, user_id)"
+            "Call InstaboxSandbox.create() then wrap with UserScopedSandbox(sandbox, user_id)"
         )
 
     @classmethod
     async def get(cls, id: str):
         raise NotImplementedError(
-            "Call ReplitSandbox.get(id) then wrap with UserScopedSandbox(sandbox, user_id)"
+            "Call InstaboxSandbox.get(id) then wrap with UserScopedSandbox(sandbox, user_id)"
         )

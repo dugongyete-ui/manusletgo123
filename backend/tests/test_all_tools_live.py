@@ -1004,7 +1004,7 @@ async def test_hybrid_factory_falls_back_to_replit_when_e2b_auth_fails(
     """The exact Replit-deploy path: E2B key unusable → clean fallback to the
     Replit-local sandbox, never an exception."""
     import app.infrastructure.external.sandbox.sandbox_factory as factory_mod
-    from app.infrastructure.external.sandbox.replit_sandbox import ReplitSandbox
+    from app.infrastructure.external.sandbox.instabox_sandbox import InstaboxSandbox as ReplitSandbox
 
     class _AuthBoom(Exception):
         pass

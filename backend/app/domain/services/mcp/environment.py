@@ -8,7 +8,7 @@ whenever ``settings.mcp_config_path`` pointed at a file that did not exist
 This module closes that gap:
 
 1. ``detect_environment()`` classifies the deployment host:
-   - ``replit`` — real Replit host (REPLIT_* markers)
+   - ``replit`` — legacy Replit host markers (unused on instabox)
    - ``e2b``    — E2B runtime markers (config only; the sandbox factory's
                   host guard still decides whether E2B is ever touched)
    - ``zai``    — z.ai container / local dev (default)
@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 # parents[4] = backend/  →  backend/mcp_servers/filesystem_server.py
 SERVER_SCRIPT = Path(__file__).resolve().parents[4] / "mcp_servers" / "filesystem_server.py"
 
-# Replit host markers (same vocabulary as the sandbox factory host guard).
+# Legacy Replit host markers (kept only so old deployments still classify).
 _REPLIT_MARKERS = (
     "REPLIT_ENVIRONMENT",
     "REPLIT_DEVBOX_ID",

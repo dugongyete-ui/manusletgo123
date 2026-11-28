@@ -80,33 +80,37 @@ class Settings(BaseSettings):
     # Sandbox configuration
     sandbox_address: str | None = None
     sandbox_ttl_minutes: int | None = 30
-    # Replit-local sandbox URLs (default to localhost services)
-    sandbox_base_url: str = "http://localhost:8080"
-    sandbox_vnc_url: str = "ws://localhost:5901"
-    sandbox_cdp_url: str = "http://localhost:8222"
+    # Instabox sandbox URLs (machine dzeck-ai-main, reached through its
+    # public multiplexed nginx endpoint — one port, secret-path locations).
+    # Overridable via SANDBOX_BASE_URL / SANDBOX_VNC_URL / SANDBOX_CDP_URL.
+    sandbox_base_url: str = "https://8223-agrb4qgq2h6tzzv3446of32qlm.instabox.tech/dzapi7ea5d64a80bd9c8edb7d6250"
+    sandbox_vnc_url: str = "wss://8223-agrb4qgq2h6tzzv3446of32qlm.instabox.tech/dzvncca93b80e31425cd811b5ccae"
+    sandbox_cdp_url: str = "https://8223-agrb4qgq2h6tzzv3446of32qlm.instabox.tech/dzcdp05b69248501a4b775b920e68"
     # Virtual display size (Xvfb -screen 0). The browser window is force-fit
     # to exactly this size via CDP on every browser init — there is no window
     # manager in the sandbox, so --start-maximized is silently ignored and the
     # window would otherwise float in the middle of the desktop (making the
     # live VNC view look off-centre vs. the tool screenshots).
     sandbox_display_size: str = "1280x1029"
-    # Root directory for per-user sandbox homes. On Replit the runner user owns
-    # /home/runner, so the default matches production. Other deployments (where
-    # /home/runner cannot be created) can override it via USER_HOME_ROOT.
-    user_home_root: str = "/home/runner/users"
+    # Root directory for per-user sandbox homes — ON THE INSTABOX MACHINE's
+    # persistent 20 GB /data disk (NOT the 2 GB RAM-backed /tmp tmpfs, which
+    # would both run out of space and lose every file on machine restart).
+    # Other deployments can override it via USER_HOME_ROOT.
+    user_home_root: str = "/data/users"
 
     # App source directory the sandbox agent must NEVER touch (prompt-level
-    # prohibition; hard enforcement lives in the sandbox service's
-    # PROTECTED_PATHS). Colon/comma separated. Defaults to the Replit layout;
+    # prohibition; the sandbox service's PROTECTED_PATHS mirrors this).
+    # Defaults to the instabox layout (app source lives in /data/dzeck);
     # other deployments point it at their own app source tree.
-    sandbox_protected_paths: str = "/home/runner/workspace"
+    sandbox_protected_paths: str = "/data/dzeck"
 
     # ── Sandbox provider selection ─────────────────────────────────────────
-    # "auto"    → prefer E2B (per-user isolated cloud sandbox), fall back to
-    #             the shared Replit-local sandbox on any E2B failure/quota.
-    # "e2b"     → same as auto (fallback always keeps the app alive).
-    # "replit"  → always use the shared local sandbox (E2B disabled).
-    sandbox_provider: str = "auto"
+    # "instabox" (default) → always use the shared instabox sandbox
+    #             (dzeck-ai-main machine). Legacy values "replit", "local"
+    #             and "auto" are accepted and behave identically.
+    # "e2b"     → try E2B (per-user isolated microVM) when E2B_API_KEY is set;
+    #             any failure falls back to the shared instabox sandbox.
+    sandbox_provider: str = "instabox"
     # E2B API key (https://e2b.dev). When None, E2B is skipped entirely.
     e2b_api_key: str | None = None
     # Seconds before an idle E2B sandbox is paused (paused sandboxes keep
@@ -237,7 +241,7 @@ class Settings(BaseSettings):
     extend_system_message: str | None = None
 
     # MCP configuration
-    mcp_config_path: str = "/home/runner/workspace/mcp.json"
+    mcp_config_path: str = "/tmp/mcp.json"
 
     # ── Manus tool registry (v1.1 standard) ────────────────────────────────
     # When True, every model tool call is validated against the JSON registry
@@ -247,8 +251,8 @@ class Settings(BaseSettings):
     manus_registry_enabled: bool = True
     # Directory holding the 16 allowlisted manus-* CLI executables inside the
     # sandbox (absolute paths enforced by the shell executor).
-    # EMPTY = auto-resolved per host (Replit: /home/runner/manus_tools_bin,
-    # z.ai: /home/z/manus_tools_bin, VPS: sibling of USER_HOME_ROOT) and
+    # EMPTY = auto-resolved per host (instabox: sibling of /data/users i.e.
+    # /data/manus_tools_bin, z.ai: /home/z/manus_tools_bin) and
     # auto-deployed from the repo's canonical copy on first use — no
     # environment-specific default that crashes elsewhere. Set it explicitly
     # only to pin a nonstandard location.
@@ -320,7 +324,7 @@ def get_settings() -> Settings:
     """Get application settings"""
     settings = Settings()
     # Ensure OPENAI_API_KEY is always present in the process environment for
-    # the OpenAI SDK / langchain-openai clients. On Replit the userenv vars
+    # the OpenAI SDK / langchain-openai clients. On platform userenv setups the
     # (API_KEY, …) are injected as real process env vars, but when the app is
     # run from a plain shell the credentials only live in the .env file that
     # pydantic-settings reads — they never reach os.environ, so any client
@@ -351,7 +355,7 @@ def get_fallback_model_config() -> dict | None:
     """Resolve the fallback LLM provider configuration.
 
     Priority:
-    1. Explicit FALLBACK_* environment variables (.env / Replit userenv).
+    1. Explicit FALLBACK_* environment variables (.env / platform userenv).
     2. Auto-discovery of the z.ai internal API config
        (``/etc/.z-ai-config`` — the same credentials the z-ai SDK uses).
 

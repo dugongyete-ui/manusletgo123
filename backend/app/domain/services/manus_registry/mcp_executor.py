@@ -407,9 +407,9 @@ class ManusMCPExecutor:
     # sandbox that is actually serving the session. The gate hands in the
     # user-scoped wrapper whose .user_home reflects the REAL environment:
     #     E2B (provider=e2b)   → /home/user
-    #     shared Replit/local  → {USER_HOME_ROOT}/{user_id}  (e.g. /home/z/users/<uid>)
+    #     shared instabox     → {USER_HOME_ROOT}/{user_id}  (e.g. /data/users/<uid>)
     # NEVER hardcode /home/user here: that layout belongs to the E2B provider.
-    # When E2B is off (sandbox_provider=local|replit) a hardcoded /home/user
+    # When E2B is off (default instabox provider) a hardcoded /home/user
     # makes the tool scaffold into a directory that does not exist and REPORT
     # that fake path to the model — the agent then "jumps" to a phantom E2B
     # environment while the shell prompt shows the real home.

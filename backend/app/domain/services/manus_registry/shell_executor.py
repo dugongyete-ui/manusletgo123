@@ -118,7 +118,7 @@ class ManusShellExecutor:
     def _bin_dir(self) -> str:
         """Resolved manus-tools directory.
 
-        Environment-adaptive (Replit / z.ai / VPS): explicit env override
+        Environment-adaptive (instabox / z.ai / VPS): explicit env override
         wins, otherwise the directory is auto-resolved OUTSIDE the sandbox
         protected paths and auto-deployed from the repo's canonical copy on
         first use — no hardcoded host path, no manual build step.

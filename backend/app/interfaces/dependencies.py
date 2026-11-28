@@ -52,7 +52,7 @@ def get_agent_service() -> AgentService:
     agent_repository = MongoAgentRepository()
     session_repository = MongoSessionRepository()
     # Hybrid provider: E2B per-user microVM when configured, automatic
-    # fallback to the shared Replit-local sandbox (never crashes sessions).
+    # fallback to the shared instabox sandbox (never crashes sessions).
     sandbox_cls = HybridSandboxFactory
     task_cls = RedisStreamTask
     file_storage = get_file_storage()

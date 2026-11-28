@@ -91,11 +91,11 @@ class ExecutionAgent(BaseAgent):
         self._narration_lang: str = "en"
     def _resolve_user_home(self) -> str:
         """Resolve the home directory of the sandbox actually serving this
-        session (E2B → /home/user, shared Replit → /home/runner/users/<id>).
+        session (E2B → /home/user, shared instabox → /data/users/<id>).
 
         Prompts must never carry a hard-coded provider path — the sandbox
         serving the session is chosen at runtime (and can switch, e.g. when
-        the E2B quota runs out and the hybrid factory falls back to Replit).
+        the E2B quota runs out and the hybrid factory falls back to instabox).
         Defensive getattr because skeleton agents (tests using __new__) have
         no toolkits attribute at all.
         """
@@ -105,7 +105,7 @@ class ExecutionAgent(BaseAgent):
         file_toolkit = next(
             (tk for tk in toolkits if isinstance(tk, FileToolkit)), None
         )
-        return getattr(getattr(file_toolkit, "sandbox", None), "user_home", "/home/runner")
+        return getattr(getattr(file_toolkit, "sandbox", None), "user_home", "/data/users")
 
     @staticmethod
     def _normalize_narration(text: str) -> str:
@@ -1060,7 +1060,7 @@ class ExecutionAgent(BaseAgent):
                 filename += ".md"
 
             # Write into the USER's isolated home (user_home on
-            # UserScopedSandbox), NOT a hard-coded /home/runner — files
+            # UserScopedSandbox), NOT a hard-coded /data/users path — files
             # outside the user home cannot be synced back to storage, so the
             # summary .md would silently never reach the user (observed:
             # file_write "succeeded" per log, file_download 404 afterwards).
@@ -1375,8 +1375,8 @@ class ExecutionAgent(BaseAgent):
 
         # Fallback: JSON-based summarize
         # user_home is injected so the prompt names paths in the sandbox that
-        # is ACTUALLY serving this session (E2B /home/user vs Replit
-        # /home/runner/...) — never a hard-coded provider path.
+        # is ACTUALLY serving this session (E2B /home/user vs instabox
+        # /data/users/...) — never a hard-coded provider path.
         async for event in self.execute(
             SUMMARIZE_PROMPT.format(user_home=self._resolve_user_home())
         ):

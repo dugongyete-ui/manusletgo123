@@ -6,22 +6,22 @@ execute anything under a protected directory). Where that directory lives
 depends on the host environment:
 
   - z.ai sandbox : /home/z/manus_tools_bin        (env pins it explicitly)
-  - Replit       : /home/runner/manus_tools_bin   (outside /home/runner/workspace)
+  - instabox     : /data/manus_tools_bin          (sibling of /data/users)
   - generic VPS  : sibling of the users' home root
 
 Hardcoding one absolute path made deployments crash on any other host
-(the z.ai path simply does not exist on Replit). Resolution rules, in order:
+(the z.ai path simply does not exist on instabox). Resolution rules, in order:
 
   1. explicit MANUS_TOOLS_BIN_DIR env (backend/.env)
   2. ``<parent of user_home_root>/manus_tools_bin``
-     (user_home_root defaults to /home/runner/users → /home/runner/manus_tools_bin)
+     (user_home_root defaults to /data/users → /data/manus_tools_bin)
   3. ``<parent of this repo>/manus_tools_bin`` when (2) is protected/unwritable
   4. ``~/.manus_tools_bin`` as the last resort
 
 The binaries themselves SHIP WITH THE REPO (sandbox/manus_tools_bin_repo/,
 the canonical copy) and are auto-deployed into the resolved directory on
 first use — idempotent, content-hashed, no manual build step, no Docker,
-no privilege requirements. That is what makes a fresh Replit/VPS boot
+no privilege requirements. That is what makes a fresh instabox/VPS boot
 work without crashing.
 """
 from __future__ import annotations
@@ -116,7 +116,7 @@ def resolve_manus_tools_bin_dir() -> str:
         from app.core.config import get_settings
         home_root = get_settings().user_home_root
     except Exception:  # pragma: no cover
-        home_root = os.environ.get("USER_HOME_ROOT", "/home/runner/users")
+        home_root = os.environ.get("USER_HOME_ROOT", "/data/users")
     candidate = os.path.join(os.path.dirname(os.path.abspath(home_root)),
                              "manus_tools_bin")
     if not _is_protected(candidate) and _writable(candidate):

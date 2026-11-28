@@ -172,7 +172,7 @@ class AgentDomainService:
                 logger.info("[Warmup] Sandbox %s created for session %s — running ensure_sandbox…", sandbox.id, session_id)
                 await sandbox.ensure_sandbox()
                 logger.info("[Warmup] Sandbox %s fully ready for session %s", sandbox.id, session_id)
-                # Shared sandboxes (Replit) get per-user directory isolation;
+                # Shared sandboxes (instabox) get per-user directory isolation;
                 # dedicated sandboxes (E2B) are already fully isolated.
                 if getattr(sandbox, "shared", False):
                     user_sandbox = UserScopedSandbox(sandbox, session.user_id)
@@ -223,9 +223,9 @@ class AgentDomainService:
                 await self._session_repository.update_sandbox_id(session.id, sandbox.id)
                 await sandbox.ensure_sandbox()
 
-            # Shared sandboxes (Replit singleton) are wrapped with per-user
+            # Shared sandboxes (instabox singleton) are wrapped with per-user
             # filesystem isolation: each user operates in
-            # /home/runner/users/{user_id}/ with hard path validation so files,
+            # /data/users/{user_id}/ with hard path validation so files,
             # scripts, and uploads never overlap with other users.
             # Dedicated sandboxes (E2B microVM) are already fully isolated
             # per user — use them directly.

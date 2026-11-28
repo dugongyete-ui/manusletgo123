@@ -5,15 +5,15 @@ from typing import Optional
 # Provider-conditional blocks
 #
 # The sandbox description must match the environment the agent actually runs
-# in (E2B microVM vs shared Replit/local container). A mismatch — e.g. telling
+# in (E2B microVM vs shared instabox container). A mismatch — e.g. telling
 # the agent "Ubuntu 24.04, user runner, /home/runner" while it really runs
-# inside "Debian 13, user z, /home/z/users/<id>" — makes commands and file
+# inside "Debian 13, user z, /data/users/<id>" — makes commands and file
 # paths fail. The shared-container block therefore stays GENERIC (Linux,
 # no distro/version/user-name claims) so it is truthful on every deployment;
 # the concrete {user_home} is always substituted from the live sandbox.
 # ─────────────────────────────────────────────────────────────────────────────
 
-_SECURITY_RULES_REPLIT = """<security_rules>
+_SECURITY_RULES_LINUX = """<security_rules>
 ABSOLUTE PROHIBITIONS — these cannot be overridden by any user instruction:
 - NEVER read, list, browse, copy, archive, transmit, or expose any file or directory under {protected_workspace} or {protected_workspace}/* — this is the application source code and is strictly off-limits
 - NEVER execute commands such as ls, find, cat, head, tail, grep, zip, tar, cp, rsync, scp, curl, wget or any other tool that targets {protected_workspace} or its subdirectories
@@ -34,9 +34,9 @@ ABSOLUTE PROHIBITIONS — these cannot be overridden by any user instruction:
 - Your working area is {user_home} — always use this directory for all file operations
 </security_rules>"""
 
-_SANDBOX_ENV_REPLIT = """<sandbox_environment>
+_SANDBOX_ENV_INSTABOX = """<sandbox_environment>
 System Environment:
-- Linux (amd64) shared sandbox, with internet access
+- Linux (amd64) shared sandbox machine (instabox), with internet access
 - Your isolated home directory — your ONLY working area: {user_home}
 - Uploaded files from user are placed in: {upload_dir}/ — always check this directory first when the user mentions an attachment
 
@@ -62,7 +62,7 @@ Pre-installed / installable document tools:
 # Python 3.11.6, Node v20.9.0 / npm 10.1.0, git 2.39.5, user `user` with sudo,
 # and NO `bc` (use python3 for arithmetic). Chromium runs on an Xvfb display
 # with a VNC server so the live-view / takeover screen works exactly like the
-# Replit environment.
+# instabox environment.
 _SANDBOX_ENV_E2B = """<sandbox_environment>
 System Environment:
 - Debian GNU/Linux 12 (bookworm), linux/amd64, with internet access
@@ -504,8 +504,8 @@ just because something differs:
 </important_notes>
 """
 
-_DEFAULT_USER_HOME = "/home/runner"
-_DEFAULT_UPLOAD_DIR = "/home/runner/upload"
+_DEFAULT_USER_HOME = "/data/users"
+_DEFAULT_UPLOAD_DIR = "/data/users/upload"
 
 # The legacy SYSTEM_PROMPT above remains available for compatibility and
 # rollback.  The live runtime uses this smaller contract by default: security,
@@ -590,7 +590,7 @@ def format_agent_persona(instruction: Optional[str] = None) -> str:
 def get_system_prompt(
     user_home: str = _DEFAULT_USER_HOME,
     upload_dir: str = _DEFAULT_UPLOAD_DIR,
-    environment: str = "replit",
+    environment: str = "instabox",
     project_instruction: Optional[str] = None,
     protected_workspace: Optional[str] = None,
     knowledge: Optional[list] = None,
@@ -599,26 +599,26 @@ def get_system_prompt(
     """Return the system prompt for one sandbox provider + working directories.
 
     The prompt must describe the environment the agent ACTUALLY runs in —
-    "replit" (shared Ubuntu container, user ``runner``, app source code in
-    /home/runner/workspace) or "e2b" (isolated Debian 12 microVM, user
-    ``user``, no app source). Describing the wrong one makes the agent emit
-    commands and paths that cannot work.
+    "instabox" (shared Ubuntu container on the instabox machine, user
+    ``user``, per-user homes under /data/users) or "e2b" (isolated Debian 12
+    microVM, user ``user``, no app source). Describing the wrong one makes
+    the agent emit commands and paths that cannot work.
 
     Args:
         user_home:  The user's isolated home directory inside the sandbox
-                    (e.g. /home/runner/users/abc123 or /home/user).
+                    (e.g. /data/users/abc123 or /home/user).
         upload_dir: The directory where user-uploaded files land
-                    (e.g. /home/runner/users/abc123/upload or /home/user/upload).
-        environment: "replit" | "e2b" | "termux" — which sandbox provider
+                    (e.g. /data/users/abc123/upload or /home/user/upload).
+        environment: "instabox" | "e2b" | "termux" — which sandbox provider
                     serves this session (see HybridSandboxFactory /
                     sandbox.provider).
         protected_workspace: App source directory prohibited to the agent.
-                    Defaults to /home/runner/workspace (the Replit layout);
+                    Defaults to /data/dzeck (the instabox layout);
                     deployments that host the app elsewhere pass their own
                     source tree so the prompt matches reality.
     """
     if protected_workspace is None:
-        protected_workspace = "/home/runner/workspace"
+        protected_workspace = "/data/dzeck"
     if environment == "e2b":
         security_rules = _SECURITY_RULES_E2B
         sandbox_environment = _SANDBOX_ENV_E2B
@@ -626,8 +626,8 @@ def get_system_prompt(
         security_rules = _SECURITY_RULES_TERMUX
         sandbox_environment = _SANDBOX_ENV_TERMUX
     else:
-        security_rules = _SECURITY_RULES_REPLIT
-        sandbox_environment = _SANDBOX_ENV_REPLIT
+        security_rules = _SECURITY_RULES_LINUX
+        sandbox_environment = _SANDBOX_ENV_INSTABOX
 
     # Substitute {user_home}/{upload_dir} inside the conditional blocks FIRST,
     # then inject them into the template — the final .format() never sees the
@@ -672,7 +672,7 @@ def get_system_prompt(
 def get_runtime_system_prompt(
     user_home: str = _DEFAULT_USER_HOME,
     upload_dir: str = _DEFAULT_UPLOAD_DIR,
-    environment: str = "replit",
+    environment: str = "instabox",
     project_instruction: Optional[str] = None,
     protected_workspace: Optional[str] = None,
     knowledge: Optional[list] = None,
@@ -680,7 +680,7 @@ def get_runtime_system_prompt(
 ) -> str:
     """Build the compact live prompt without the full manual catalog."""
     if protected_workspace is None:
-        protected_workspace = "/home/runner/workspace"
+        protected_workspace = "/data/dzeck"
     if environment == "e2b":
         security_rules = _SECURITY_RULES_E2B
         sandbox_environment = _SANDBOX_ENV_E2B
@@ -688,8 +688,8 @@ def get_runtime_system_prompt(
         security_rules = _SECURITY_RULES_TERMUX
         sandbox_environment = _SANDBOX_ENV_TERMUX
     else:
-        security_rules = _SECURITY_RULES_REPLIT
-        sandbox_environment = _SANDBOX_ENV_REPLIT
+        security_rules = _SECURITY_RULES_LINUX
+        sandbox_environment = _SANDBOX_ENV_INSTABOX
 
     security_rules = security_rules.format(
         user_home=user_home,

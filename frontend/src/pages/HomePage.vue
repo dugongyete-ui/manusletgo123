@@ -53,6 +53,15 @@
       </div>
       <!-- Composer — docked at the bottom of the screen. -->
       <div class="w-full max-w-full sm:max-w-[768px] sm:min-w-[390px] mx-auto w-full pb-2">
+        <!-- Cold-start progress pill: createSession waits 30–120 s on a sleeping
+             Vercel lambda — without this the send button looked DEAD (the
+             reported "klik kirim tidak bisa... tidak ada loading" bug). -->
+        <div v-if="isSubmitting"
+          class="flex items-center justify-center gap-2 mb-2 mx-auto w-fit px-4 py-2 rounded-full bg-[var(--fill-tsp-white-main)] border border-[var(--border-main)] text-sm text-[var(--text-secondary)]"
+          role="status" aria-live="polite">
+          <span class="inline-block w-3.5 h-3.5 border-2 border-[var(--icon-secondary)] border-t-transparent rounded-full animate-spin"></span>
+          {{ $t('Starting your session… the server is waking up, this can take up to a minute.') }}
+        </div>
         <!-- Agent profile persona is selected by the backend (invisible-by-design,
              same as Manus) — no picker in the chat UI. -->
         <ChatBox :rows="2" v-model="message" @submit="handleSubmit" :isRunning="false" :attachments="attachments" />
@@ -116,6 +125,11 @@ const PENDING_KEY = 'dzeck_pending_prompt'
 
 onMounted(() => {
   hideFilePanel();
+  // Cold-start warm-up: ping the backend health endpoint the moment the home
+  // page opens so the Vercel lambda is ALREADY spinning up while the user
+  // types. The later createSession then lands on a warm instance instead of
+  // paying the full 30–120 s boot (best-effort — failures are irrelevant).
+  fetch('/health', { cache: 'no-store' }).catch(() => {});
   const pending = localStorage.getItem(PENDING_KEY)
   if (pending) {
     localStorage.removeItem(PENDING_KEY)

@@ -13,14 +13,22 @@ import type { FileInfo } from './file';
  * @returns Session
  */
 export async function createSession(agentProfileId?: string | null): Promise<CreateSessionResponse> {
+  // Cold-start tolerant: on Vercel a lambda spin-up can take 30–120 s, far
+  // beyond the default 30 s axios timeout — the classic "send button does
+  // nothing for minutes / chat looks empty after refresh" failure.
   const response = await apiClient.put<ApiResponse<CreateSessionResponse>>('/sessions', {
     agent_profile_id: agentProfileId || null,
-  });
+  }, { timeout: 120000 });
   return response.data.data;
 }
 
 export async function getSession(sessionId: string): Promise<GetSessionResponse> {
-  const response = await apiClient.get<ApiResponse<GetSessionResponse>>(`/sessions/${sessionId}`);
+  // Same cold-start tolerance for the restore path: a refresh that hits a
+  // sleeping lambda must WAIT for the spin-up instead of timing out into a
+  // silently blank chat (the user reads that as "my results disappeared").
+  const response = await apiClient.get<ApiResponse<GetSessionResponse>>(`/sessions/${sessionId}`, {
+    timeout: 120000,
+  });
   return response.data.data;
 }
 
@@ -76,12 +84,23 @@ export async function createVncSignedUrl(sessionId: string, expireMinutes: numbe
  * const url = await getVNCUrl('session123', 120);
  */
 export const getVNCUrl = async (
-  sessionId: string, 
+  sessionId: string,
   expireMinutes: number = 15
 ): Promise<string> => {
     const signedUrlResponse = await createVncSignedUrl(sessionId, expireMinutes);
-    const wsBaseUrl = API_CONFIG.host.replace(/^http/, 'ws');
-    return `${wsBaseUrl}${signedUrlResponse.signed_url}`;
+    // `new WebSocket()` REJECTS relative URLs ("Failed to construct
+    // 'WebSocket': The URL ... is invalid") — the deployed build has no
+    // VITE_API_URL, so the host was empty and the takeover button died
+    // before ever reaching the backend. Build the ws base from the current
+    // page origin in that case.
+    let wsBase: string;
+    if (API_CONFIG.host) {
+      wsBase = API_CONFIG.host.replace(/^http/, 'ws');
+    } else {
+      const secure = window.location.protocol === 'https:';
+      wsBase = `${secure ? 'wss' : 'ws'}://${window.location.host}`;
+    }
+    return `${wsBase}${signedUrlResponse.signed_url}`;
 }
 
 /**

@@ -22,7 +22,7 @@
             <div class="flex items-center gap-2 flex-shrink-0">
               <!-- Recurring runs (Manus scheduleTask): let the agent run this
                    chat's work automatically on a schedule. -->
-              <ScheduleDialog :sessionId="sessionId" />
+              <ScheduleDialog v-if="sessionId" :sessionId="sessionId" />
               <span class="relative flex-shrink-0" aria-expanded="false" aria-haspopup="dialog">
                 <Popover>
                   <PopoverTrigger>
@@ -105,6 +105,31 @@
       </div>
       <div class="mx-auto w-full max-w-full sm:max-w-[768px] sm:min-w-[390px] flex flex-col flex-1">
         <div class="flex flex-col w-full gap-[12px] pb-[80px] pt-[12px] flex-1 overflow-y-auto">
+          <!-- Restore skeleton: shown while the conversation history is being
+               fetched (page refresh / direct link). Cold starts can take
+               30–120 s — the skeleton prevents the "empty chat" look while
+               the backend lambda spins up. -->
+          <div v-if="isRestoring" class="flex flex-col gap-5 py-8" aria-live="polite" aria-busy="true">
+            <div v-for="i in 4" :key="i" class="flex flex-col gap-2 animate-pulse">
+              <div class="h-3 rounded-full bg-[var(--fill-tsp-white-dark)]" :style="{ width: ['55%', '85%', '65%', '40%'][i-1] }"></div>
+              <div class="h-3 rounded-full bg-[var(--fill-tsp-white-dark)]" :style="{ width: ['35%', '60%', '42%', '28%'][i-1] }"></div>
+            </div>
+          </div>
+
+          <!-- Restore failure: the conversation is NOT lost — the fetch failed
+               (cold start / network). Show it visibly with a retry instead of
+               a silent blank page. -->
+          <div v-else-if="restoreFailed" class="flex flex-col items-center gap-3 py-10 text-center">
+            <AlertCircle class="text-[var(--icon-secondary)]" :size="28" />
+            <div class="text-[var(--text-primary)] text-sm font-medium">{{ $t('Failed to load this chat') }}</div>
+            <div class="text-[var(--text-tertiary)] text-sm max-w-[320px]">{{ $t('Your conversation is safe — the server just took too long to respond.') }}</div>
+            <button @click="retryRestore"
+              class="mt-1 inline-flex items-center gap-2 h-9 px-4 rounded-[10px] bg-[var(--Button-primary-black)] text-[var(--text-onblack)] text-sm font-medium hover:opacity-90 active:opacity-80">
+              <RotateCcw :size="15" /> {{ $t('Retry') }}
+            </button>
+          </div>
+
+          <template v-else>
           <!-- Unified step timeline: consecutive step messages (plus their progress
                narrations) render as ONE connected block with a continuous rail,
                instead of one detached collapsible block per step. -->
@@ -134,6 +159,7 @@
             <span class="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
             {{ $t('Agent is waiting for your response') }}
           </div>
+          </template>
         </div>
 
         <div class="flex flex-col bg-[var(--background-gray-main)] sticky bottom-0">
@@ -177,7 +203,7 @@ import {
 import ToolPanel from '../components/ToolPanel.vue'
 import { TOOL_FUNCTION_MAP } from '../constants/tool'
 import PlanPanel from '../components/PlanPanel.vue';
-import { ArrowDown, FileSearch, PanelLeft, Lock, Globe, Link, Check } from 'lucide-vue-next';
+import { ArrowDown, FileSearch, PanelLeft, Lock, Globe, Link, Check, AlertCircle, RotateCcw } from 'lucide-vue-next';
 import ShareIcon from '@/components/icons/ShareIcon.vue';
 import { showErrorToast, showSuccessToast } from '../utils/toast';
 import type { FileInfo } from '../api/file';
@@ -222,6 +248,14 @@ const createInitialState = () => ({
 
 // Create reactive state
 const state = reactive(createInitialState());
+
+// ── Session restore UI state ─────────────────────────────────────────────
+// Tracked OUTSIDE the chat reactive factory: restore is orthogonal to the
+// live chat loop and must survive resetState() (route switches).
+const RESTORE_MAX_ATTEMPTS = 3;
+const restoreRetryDelay = (attempt: number) => new Promise((r) => setTimeout(r, 2500 * attempt));
+const isRestoring = ref(false);
+const restoreFailed = ref(false);
 
 // Destructure refs from reactive state
 const {
@@ -857,35 +891,90 @@ const restoreSession = async () => {
     showErrorToast(t('Session not found'));
     return;
   }
-  const session = await agentApi.getSession(sessionId.value);
-  // Initialize share mode based on session state
-  shareMode.value = session.is_shared ? 'public' : 'private';
-  realTime.value = false;
-  for (const event of session.events) {
-    handleEvent(event);
+  if (isRestoring.value) return;
+  isRestoring.value = true;
+  restoreFailed.value = false;
+  try {
+    // A refresh (or direct link) usually lands on a SLEEPING Vercel lambda:
+    // the first getSession can take 30–120 s. Fire a retry loop with
+    // backoff so a cold-start timeout or a one-off 5xx never collapses
+    // into a silent blank page (the old single-shot call made users
+    // believe their whole conversation had been wiped — the data was
+    // always safe in MongoDB).
+    let session: Awaited<ReturnType<typeof agentApi.getSession>> | null = null;
+    for (let attempt = 1; attempt <= RESTORE_MAX_ATTEMPTS; attempt++) {
+      try {
+        session = await agentApi.getSession(sessionId.value);
+        break;
+      } catch (err) {
+        console.warn(`[Restore] getSession attempt ${attempt}/${RESTORE_MAX_ATTEMPTS} failed:`, err);
+        if (attempt < RESTORE_MAX_ATTEMPTS) await restoreRetryDelay(attempt);
+      }
+    }
+    if (!session) {
+      restoreFailed.value = true;
+      showErrorToast(t('Failed to load this chat. Your conversation is safe — try again.'));
+      return;
+    }
+    // Initialize share mode based on session state
+    shareMode.value = session.is_shared ? 'public' : 'private';
+    realTime.value = false;
+    // Replay one event at a time and NEVER let a single malformed event
+    // abort the whole restore — one bad item must not blank the page.
+    for (const event of session.events) {
+      try {
+        handleEvent(event);
+      } catch (err) {
+        console.warn('[Restore] skipping unplayable event:', event?.event, err);
+      }
+    }
+    realTime.value = true;
+    if (
+      session.status === SessionStatus.RUNNING ||
+      session.status === SessionStatus.PENDING ||
+      session.status === SessionStatus.IN_QUEUE
+    ) {
+      await chat();
+    }
+    agentApi.clearUnreadMessageCount(sessionId.value);
+  } catch (err) {
+    console.error('[Restore] failed:', err);
+    restoreFailed.value = true;
+    showErrorToast(t('Failed to load this chat. Your conversation is safe — try again.'));
+  } finally {
+    isRestoring.value = false;
   }
-  realTime.value = true;
-  if (
-    session.status === SessionStatus.RUNNING ||
-    session.status === SessionStatus.PENDING ||
-    session.status === SessionStatus.IN_QUEUE
-  ) {
-    await chat();
-  }
-  agentApi.clearUnreadMessageCount(sessionId.value);
 }
 
+// Visible retry affordance for the restore-failure card.
+const retryRestore = () => {
+  messages.value = [];
+  title.value = t('New Chat');
+  restoreSession();
+};
 
 
-onBeforeRouteUpdate((to, _, next) => {
+
+onBeforeRouteUpdate((to, from, next) => {
+  // Overlay history dance: the tool panel / takeover / file list push ONE raw
+  // history entry when they open and close it with history.back(). The
+  // popstate lands back on the SAME route, and vue-router runs the full
+  // update-guard queue even for same-location navigations. Replaying
+  // resetState() + restoreSession() here wiped the whole chat on every
+  // panel open→close round-trip (reported: "klik tools search lalu kembali
+  // ke chat hasilnya loading lagi blank, chatnya tidak bertahan").
+  // Same session in the URL → nothing to reset; only a REAL session switch
+  // (e.g. /chat/aaa → /chat/bbb) should reload state.
+  if (!to.params.sessionId || to.params.sessionId === from.params.sessionId) {
+    next();
+    return;
+  }
   toolPanel.value?.hideToolPanel();
   hideFilePanel();
   resetState();
-  if (to.params.sessionId) {
-    messages.value = [];
-    sessionId.value = String(to.params.sessionId) as string;
-    restoreSession();
-  }
+  messages.value = [];
+  sessionId.value = String(to.params.sessionId) as string;
+  restoreSession();
   next();
 })
 

@@ -136,3 +136,5 @@ specs
 # absolute paths are machine-specific). The example stays committed.
 mcp.json
 backend/mcp.json
+.vercel
+.env*

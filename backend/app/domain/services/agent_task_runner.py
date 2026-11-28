@@ -1151,7 +1151,7 @@ class AgentTaskRunner(TaskRunner):
             # acknowledgment response to the user in < 1 s while the sandbox
             # warms up, exactly like Dzeck does.
             # MCP bootstrap (best-effort): materialise a per-environment
-            # mcp.json (Replit / E2B runtime / z.ai) when the configured file
+            # mcp.json (instabox / E2B runtime / z.ai) when the configured file
             # is missing so the MCP toolkit is genuinely ACTIVE. An existing
             # user config is always respected; failures never break the run.
             from app.domain.services.mcp.environment import ensure_mcp_config
@@ -1463,7 +1463,7 @@ class AgentTaskRunner(TaskRunner):
             # it stops burning compute quota while idle — files and processes
             # survive (freeze/thaw) and the next message auto-resumes it in
             # seconds. Skipped while the agent waits for a user answer, and
-            # silently skipped for sandboxes without pause() (shared Replit).
+            # silently skipped for sandboxes without pause() (shared instabox).
             if not waited_for_user:
                 await self._pause_sandbox_after_run()
             # Never leave a stale Task reference behind — a notice fired after
@@ -1474,7 +1474,7 @@ class AgentTaskRunner(TaskRunner):
         """Pause the session sandbox after a finished run to save E2B quota.
 
         Duck-typed: only sandboxes exposing an async ``pause()`` (E2B) are
-        paused. The shared Replit sandbox has no pause() and keeps running —
+        paused. The shared instabox sandbox has no pause() and keeps running —
         pausing it would break every other user on the same container.
         Failures are logged, never raised: a quota-saving optimisation must
         not be able to fail a task that already succeeded.

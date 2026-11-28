@@ -1,0 +1,12 @@
+{
+  "framework": null,
+  "buildCommand": "cd frontend && npx -y pnpm@10.15.1 install --frozen-lockfile && npx -y pnpm@10.15.1 build",
+  "outputDirectory": "frontend/dist",
+  "functions": { "api/index.py": { "maxDuration": 300, "includeFiles": "../backend/**" } },
+  "rewrites": [
+    { "source": "/api/v1/(.*)", "destination": "/api/index.py" },
+    { "source": "/health", "destination": "/api/index.py" },
+    { "source": "/diag-net", "destination": "/api/index.py" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

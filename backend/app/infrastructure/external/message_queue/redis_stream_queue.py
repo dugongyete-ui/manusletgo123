@@ -182,3 +182,30 @@ class RedisStreamQueue(MessageQueue):
                 
         finally:
             await self._release_lock(lock_key, lock_value)
+
+
+def create_stream_queue(stream_name: str) -> MessageQueue:
+    """Queue factory: Redis streams when Redis is healthy, in-memory fallback
+    otherwise.
+
+    On the serverless deployment the configured Redis endpoint may be
+    unreachable (e.g. the Redis Cloud hostname no longer resolves). Chat
+    streams hard-require a working queue, so instead of dying the task
+    falls back to a process-local MemoryStreamQueue — identical API, same
+    semantics within a single warm instance. Redis is used again
+    automatically once the endpoint recovers.
+    """
+    try:
+        redis_client = get_redis()
+        if getattr(redis_client, "healthy", False):
+            return RedisStreamQueue(stream_name)
+    except Exception as exc:
+        logger.warning("Redis client unavailable for %s: %s", stream_name, exc)
+    logger.warning(
+        "Redis unavailable — using in-memory stream queue for %s", stream_name
+    )
+    from app.infrastructure.external.message_queue.memory_stream_queue import (
+        MemoryStreamQueue,
+    )
+
+    return MemoryStreamQueue(stream_name)

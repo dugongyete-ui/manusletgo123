@@ -4,7 +4,10 @@ import logging
 from typing import Optional, Dict
 
 from app.domain.external.task import Task, TaskRunner
-from app.infrastructure.external.message_queue.redis_stream_queue import RedisStreamQueue, MessageQueue
+from app.infrastructure.external.message_queue.redis_stream_queue import (
+    create_stream_queue,
+    MessageQueue,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -24,11 +27,12 @@ class RedisStreamTask(Task):
         self._id = str(uuid.uuid4())
         self._execution_task: Optional[asyncio.Task] = None
         
-        # Create input/output streams based on task ID
+        # Create input/output streams based on task ID (Redis-backed when
+        # Redis is healthy, in-memory fallback otherwise)
         input_stream_name = f"task:input:{self._id}"
         output_stream_name = f"task:output:{self._id}"
-        self._input_stream = RedisStreamQueue(input_stream_name)
-        self._output_stream = RedisStreamQueue(output_stream_name)
+        self._input_stream = create_stream_queue(input_stream_name)
+        self._output_stream = create_stream_queue(output_stream_name)
         
         # Register task instance
         RedisStreamTask._task_registry[self._id] = self

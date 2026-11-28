@@ -116,7 +116,7 @@ class _RunRecord(dict):
 class RunRegistry:
     """Bounded in-process event/trace log per session (polling adapter).
 
-    Single-process deployments (z.ai / Replit / typical VPS) read events
+    Single-process deployments (z.ai / instabox / typical VPS) read events
     and traces from here. A multi-worker deployment would swap this for a
     Mongo/Redis collection behind the same 5 methods — the contract's
     ``database_event_log`` adapter.

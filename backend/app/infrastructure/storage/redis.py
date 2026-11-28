@@ -11,12 +11,17 @@ class RedisClient:
     def __init__(self):
         self._client: Redis | None = None
         self._settings = get_settings()
-    
+        # Health flag set by initialize(): True when a real Redis connection
+        # was established. Infrastructure factories consult this to fall back
+        # to in-memory implementations when Redis is unavailable (e.g. the
+        # Redis Cloud endpoint's DNS record no longer exists).
+        self.healthy = False
+
     async def initialize(self) -> None:
         """Initialize Redis connection."""
         if self._client is not None:
             return
-            
+
         try:
             retry = Retry(ExponentialBackoff(cap=10, base=1), retries=3)
             self._client = Redis(
@@ -34,8 +39,10 @@ class RedisClient:
                 retry_on_error=[TimeoutError, ConnectionError, BusyLoadingError],
             )
             await self._client.ping()
+            self.healthy = True
             logger.info("Successfully connected to Redis")
         except Exception as e:
+            self.healthy = False
             logger.error(f"Failed to connect to Redis: {str(e)}")
             raise
     
