@@ -27,17 +27,22 @@
 
     <div v-if="imageUrl" class="px-3 pb-3">
       <div class="text-[10px] text-[var(--text-tertiary)] mb-1 uppercase tracking-wider">Browser state</div>
-      <img :src="imageUrl" alt="Browser state" decoding="async" loading="lazy" class="w-full rounded border border-[var(--border-main)] opacity-80" />
+      <img :src="imageUrl" alt="Browser state" decoding="async" loading="lazy" class="w-full rounded border border-[var(--border-main)] opacity-80" @error="onImgError" />
+    </div>
+    <div v-else-if="unavailable" class="px-3 pb-3 text-[var(--text-tertiary)] text-xs italic">
+      {{ t('Screenshot unavailable') }}
     </div>
 
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { getFileDownloadUrl } from '@/api/file';
-import { API_CONFIG } from '@/api/client';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { ToolContent } from '@/types/message';
+import { useScreenshotUrl } from '@/composables/useScreenshotUrl';
+
+const { t } = useI18n();
 
 const props = defineProps<{
   sessionId: string;
@@ -69,32 +74,7 @@ const formattedResult = computed(() => {
   try { return JSON.stringify(val, null, 2); } catch { return String(val); }
 });
 
-const imageUrl = ref('');
-
-// PERF: cache signed URL per screenshot id (hindari fetch ulang saat
-// watch terpicu ulang / komponen re-mount).
-const screenshotUrlCache = new Map<string, string>();
-
-watch(
+const { imageUrl, unavailable, onImgError } = useScreenshotUrl(
   () => props.toolContent?.content?.screenshot,
-  async (screenshotId) => {
-    if (!screenshotId) return;
-    const cached = screenshotUrlCache.get(screenshotId);
-    if (cached) { imageUrl.value = cached; return; }
-    try {
-      if (screenshotId.startsWith('/') || screenshotId.startsWith('http')) {
-        imageUrl.value = screenshotId.startsWith('http')
-          ? screenshotId
-          : `${API_CONFIG.host}${screenshotId}`;
-      } else {
-        const url = await getFileDownloadUrl({ file_id: screenshotId } as import('@/api/file').FileInfo);
-        imageUrl.value = url;
-      }
-      screenshotUrlCache.set(screenshotId, imageUrl.value);
-    } catch {
-      imageUrl.value = screenshotId;
-    }
-  },
-  { immediate: true },
 );
 </script>

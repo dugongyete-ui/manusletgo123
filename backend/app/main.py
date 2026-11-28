@@ -236,7 +236,38 @@ app.include_router(router, prefix="/api/v1")
 # Health check — returns 200 immediately; reports readiness in body
 @app.get("/health")
 async def health_check():
-    """Lightweight health endpoint — always 200 so deployment healthchecks pass."""
+    """Lightweight health endpoint — always 200 so deployment healthchecks pass.
+
+    Also doubles as a MACHINE KEEP-ALIVE: every frontend page-load pings
+    /health (HomePage onMounted). The instabox machine auto-suspends after
+    30 idle minutes (free plan, unconfigurable) and a suspended machine is
+    the single biggest source of the "first AI response takes forever"
+    complaint. Each /health hit therefore fires a cheap, fire-and-forget
+    ping to the sandbox API tunnel so machine activity tracks real user
+    presence — while the user is actively using the app the machine never
+    idles out; when they leave, it can sleep normally.
+    """
+    # Fire-and-forget machine ping — never block or fail the health response.
+    try:
+        import httpx
+        from app.core.config import get_settings
+
+        sandbox_health = (
+            (get_settings().sandbox_base_url or "").rstrip("/")
+            + "/health"
+        )
+        if sandbox_health.startswith("http"):
+            async def _ping_machine() -> None:
+                try:
+                    async with httpx.AsyncClient(timeout=8) as client:
+                        await client.get(sandbox_health)
+                except Exception:
+                    pass
+
+            asyncio.ensure_future(_ping_machine())
+    except Exception:
+        pass
+
     return {"status": "ok", "ready": _app_ready}
 
 

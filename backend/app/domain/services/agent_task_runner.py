@@ -1,4 +1,5 @@
-from typing import Optional, AsyncGenerator, List
+from typing import Optional, AsyncGenerator, List, Deque
+from collections import deque
 import asyncio
 import base64
 import logging
@@ -61,6 +62,12 @@ from app.domain.models.tool_result import ToolResult
 from app.domain.models.search import SearchResults
 
 logger = logging.getLogger(__name__)
+
+# How many panel-preview screenshots to keep per task. Each is ~0.2–1.5 MB in
+# GridFS; 5 keeps the most recent steps visually browsable while bounding
+# storage on the 512 MB Atlas free tier (older steps show the graceful
+# "Screenshot unavailable" placeholder in the UI).
+SCREENSHOT_KEEP_COUNT = 5
 
 
 def _friendly_task_error(exc: Exception) -> str:
@@ -171,9 +178,12 @@ class AgentTaskRunner(TaskRunner):
         # timeout, skip further attempts for a while so tool events keep
         # flowing at full speed (the VNC takeover view still shows the page).
         self._screenshot_skip_until: float = 0.0
-        # Newest screenshot file id for this task (retention: delete the
-        # previous preview when a new one uploads — see _get_browser_screenshot).
-        self._last_screenshot_id: Optional[str] = None
+        # Newest screenshot file ids for this task (retention: keep the last
+        # SCREENSHOT_KEEP_COUNT previews and delete older ones — see
+        # _get_browser_screenshot). Keeping a few means the user can scroll
+        # a handful of steps back and still SEE the panel preview instead of
+        # a placeholder; older ones are freed to guard the 512 MB Atlas tier.
+        self._recent_screenshot_ids: Deque[str] = deque(maxlen=SCREENSHOT_KEEP_COUNT)
 
         # Orchestration engine switch (data-driven, no code edit needed):
         #   AGENT_FLOW_ENGINE=langgraph → LangGraph StateGraph driver (default)
@@ -383,17 +393,19 @@ class AgentTaskRunner(TaskRunner):
             # Retention: browser screenshots are transient panel previews.
             # Keeping every one (~1.5MB each, dozens per task) exhausted the
             # 512MB Atlas free tier mid-task and blocked ALL writes (task
-            # died). Keep only the newest per session: delete the previous
-            # one now that the new upload succeeded.
-            prev = self._last_screenshot_id
-            self._last_screenshot_id = result.file_id
-            if prev and prev != result.file_id:
-                try:
-                    await self._file_storage.delete_file(prev, self._user_id)
-                except Exception as del_exc:
-                    # Best-effort only — a stale preview lingering in GridFS
-                    # is harmless compared to breaking the tool event flow.
-                    logger.debug(f"Old screenshot {prev} cleanup skipped: {del_exc}")
+            # died). Keep only the SCREENSHOT_KEEP_COUNT newest per session:
+            # delete the oldest overflow entry now that the new upload
+            # succeeded.
+            self._recent_screenshot_ids.append(result.file_id)
+            if len(self._recent_screenshot_ids) == self._recent_screenshot_ids.maxlen:
+                evicted = self._recent_screenshot_ids[0]
+                if evicted != result.file_id:
+                    try:
+                        await self._file_storage.delete_file(evicted, self._user_id)
+                    except Exception as del_exc:
+                        # Best-effort only — a stale preview lingering in GridFS
+                        # is harmless compared to breaking the tool event flow.
+                        logger.debug(f"Old screenshot {evicted} cleanup skipped: {del_exc}")
             return result.file_id
         except Exception as e:
             logger.warning(f"Browser screenshot upload failed: {e}")

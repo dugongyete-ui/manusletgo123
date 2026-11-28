@@ -64,7 +64,8 @@
         </div>
         <!-- Agent profile persona is selected by the backend (invisible-by-design,
              same as Manus) — no picker in the chat UI. -->
-        <ChatBox :rows="2" v-model="message" @submit="handleSubmit" :isRunning="false" :attachments="attachments" />
+        <ChatBox :rows="2" v-model="message" @submit="handleSubmit" :isRunning="false" :attachments="attachments"
+            :busy="isSubmitting" />
       </div>
     </div>
   </SimpleBar>

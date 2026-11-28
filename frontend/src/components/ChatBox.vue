@@ -26,8 +26,17 @@
                     <button v-if="!isRunning || sendEnabled || hideStopButton"
                         class="whitespace-nowrap text-sm font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 text-primary-foreground hover:bg-primary/90 p-0 w-8 h-8 rounded-full flex items-center justify-center transition-colors hover:opacity-90"
                         :class="!sendEnabled ? 'cursor-not-allowed bg-[var(--fill-tsp-white-dark)]' : 'cursor-pointer bg-[var(--Button-primary-black)]'"
+                        :disabled="busy || !sendEnabled"
+                        :aria-busy="busy"
                         @click="handleSubmit">
-                        <SendIcon :disabled="!sendEnabled" />
+                        <!-- busy = createSession/login blocking call in flight
+                             (30–120 s on a cold serverless start): spin inside
+                             the button so the tap clearly ACKNOWLEDGED the press
+                             instead of looking dead (user-reported bug). -->
+                        <span v-if="busy"
+                            class="inline-block w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin"
+                            role="status" aria-label="loading"></span>
+                        <SendIcon v-else :disabled="!sendEnabled" />
                     </button>
                     <button v-else-if="!hideStopButton" @click="handleStop"
                         class="inline-flex items-center justify-center whitespace-nowrap text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring bg-[var(--Button-primary-black)] text-[var(--text-onblack)] gap-[4px] hover:opacity-90 rounded-full p-0 w-8 h-8">
@@ -82,9 +91,14 @@ const props = defineProps<{
     attachments: FileInfo[];
     hideStopButton?: boolean;
     allowSendFilesOnly?: boolean;
+    /** Blocking async work in front of this composer (e.g. HomePage
+     * createSession). Disables the send button and swaps the icon for a
+     * spinner so the button always gives tactile feedback. */
+    busy?: boolean;
 }>();
 
 const sendEnabled = computed(() => {
+    if (props.busy) return false;
     const hasFiles = (props.attachments?.length ?? 0) > 0;
     const allUploaded = chatBoxFileListRef.value?.isAllUploaded ?? true;
     if (props.allowSendFilesOnly) {

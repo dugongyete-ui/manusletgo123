@@ -88,6 +88,10 @@ export default {
   'Failed to delete session': 'Gagal menghapus sesi',
   'Exit Takeover': 'Keluar Pengambilalihan',
   'Take Over': 'Ambil Alih',
+  // Browser screenshot placeholder (older previews are cleaned up by retention)
+  'Screenshot unavailable': 'Cuplikan layar tidak tersedia',
+  'Older browser previews are removed to save storage — the newest steps always show a live view.': 'Cuplikan layar lama dihapus untuk menghemat penyimpanan — langkah terbaru selalu menampilkan tampilan langsung.',
+  'Loading browser…': 'Memuat peramban…',
   // VNC Toolbar (Manus-style)
   'Connecting to Dzeck Computer…': 'Menghubungkan ke Komputer Dzeck…',
   'The first connection may take up to a minute while the computer environment is prepared.': 'Koneksi pertama bisa memakan waktu hingga satu menit selagi lingkungan komputer disiapkan.',

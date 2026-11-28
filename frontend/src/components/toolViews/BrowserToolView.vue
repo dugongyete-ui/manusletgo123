@@ -1,6 +1,6 @@
 <template>
   <div
-    class="h-[36px] flex items-center px-3 w-full bg-[var(--background-gray-main)] border-b border-[var(--border-main)] rounded-t-[12px] shadow-[inset_0px_1px_0px_0px_#FFFFFF] dark:shadow-[inset_0px_1px_0px_0px_#FFFFFF30]">
+    class="h-[36px] flex items-center px-3 w-full bg-[var(--background-gray-main)] border-b border-[var(--border-main)] rounded-t-[12px] shadow-[inset_0px_1px_0px_0px#FFFFFF] dark:shadow-[inset_0px_1px_0px_0px#FFFFFF30]">
     <div class="flex-1 flex items-center justify-center">
       <div class="max-w-[250px] truncate text-[var(--text-tertiary)] text-sm font-medium text-center">
         {{ toolContent?.args?.url || 'Browser' }}
@@ -19,7 +19,22 @@
             decoding="async"
             loading="lazy"
             :src="imageUrl"
+            @error="onImgError"
           />
+          <!-- Screenshot referenced but the file is gone (retention keeps only
+               the newest previews) or the signed URL expired → clear card
+               instead of a broken-image icon. -->
+          <div
+            v-else-if="unavailable"
+            class="w-full h-full flex flex-col items-center justify-center gap-3 text-[var(--text-tertiary)] px-6"
+          >
+            <ImageOff :size="34" :stroke-width="1.5" />
+            <div class="text-sm font-medium text-center">{{ t('Screenshot unavailable') }}</div>
+            <div class="text-xs text-center leading-relaxed max-w-[300px]">
+              {{ t('Older browser previews are removed to save storage — the newest steps always show a live view.') }}
+            </div>
+          </div>
+          <!-- No screenshot captured (yet) → loading hint -->
           <div
             v-else
             class="w-full h-full flex items-center justify-center text-[var(--text-tertiary)] text-sm"
@@ -42,13 +57,12 @@
 
 <script setup lang="ts">
 import { ToolContent } from '@/types/message';
-import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { getFileDownloadUrl } from '@/api/file';
-import { API_CONFIG } from '@/api/client';
+import { ImageOff } from 'lucide-vue-next';
 import TakeOverIcon from '@/components/icons/TakeOverIcon.vue';
 import { eventBus } from '@/utils/eventBus';
 import { EVENT_TAKEOVER_START } from '@/constants/event';
+import { useScreenshotUrl } from '@/composables/useScreenshotUrl';
 
 const props = defineProps<{
   sessionId: string;
@@ -58,38 +72,8 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
-const imageUrl = ref('');
-
-// PERF: cache signed URL per screenshot id — watch bisa terpicu ulang
-// (re-mount, update lain pada toolContent) tanpa perlu fetch ulang URL.
-const screenshotUrlCache = new Map<string, string>();
-
-watch(
+const { imageUrl, unavailable, onImgError } = useScreenshotUrl(
   () => props.toolContent?.content?.screenshot,
-  async (screenshotId) => {
-    if (!screenshotId) {
-      return;
-    }
-    const cached = screenshotUrlCache.get(screenshotId);
-    if (cached) {
-      imageUrl.value = cached;
-      return;
-    }
-    try {
-      if (screenshotId.startsWith('/') || screenshotId.startsWith('http')) {
-        imageUrl.value = screenshotId.startsWith('http')
-          ? screenshotId
-          : `${API_CONFIG.host}${screenshotId}`;
-      } else {
-        const url = await getFileDownloadUrl({ file_id: screenshotId } as import('@/api/file').FileInfo);
-        imageUrl.value = url;
-      }
-      screenshotUrlCache.set(screenshotId, imageUrl.value);
-    } catch {
-      imageUrl.value = screenshotId;
-    }
-  },
-  { immediate: true },
 );
 
 const takeOver = () => {

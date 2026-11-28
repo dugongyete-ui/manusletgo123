@@ -88,6 +88,10 @@ export default {
   'Failed to delete session': 'Failed to delete session',
   'Exit Takeover': 'Exit Takeover',
   'Take Over': 'Take Over',
+  // Browser screenshot placeholder (older previews are cleaned up by retention)
+  'Screenshot unavailable': 'Screenshot unavailable',
+  'Older browser previews are removed to save storage — the newest steps always show a live view.': 'Older browser previews are removed to save storage — the newest steps always show a live view.',
+  'Loading browser…': 'Loading browser…',
   // VNC Toolbar (Manus-style)
   'Connecting to Dzeck Computer…': 'Connecting to Dzeck Computer…',
   'The first connection may take up to a minute while the computer environment is prepared.': 'The first connection may take up to a minute while the computer environment is prepared.',
