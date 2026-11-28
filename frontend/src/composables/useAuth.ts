@@ -69,9 +69,22 @@ export function useAuth() {
       isAuthenticated.value = true
     } catch (error: any) {
       console.error('Failed to load current user:', error)
-      // If token is invalid, clear auth state
-      clearAuth()
-      authError.value = error.message || 'Failed to load user information'
+      // Only wipe auth state when the SERVER rejected the token (4xx).
+      // A network failure (cold-start timeout / 503 "starting" on a
+      // sleeping Vercel lambda) used to clearStoredTokens() here — the
+      // "refresh mid-cold-start → kicked to login" bug. Keep the tokens
+      // on transient failures so the next request retries (the axios
+      // interceptor refreshes on a real 401).
+      const status: number | undefined = error?.response?.status ?? (typeof error?.code === 'number' ? error.code : undefined)
+      const rejected = typeof status === 'number' && status >= 400 && status < 500
+      if (rejected) {
+        clearAuth()
+        authError.value = error.message || 'Failed to load user information'
+      } else {
+        // Transient failure: keep the stored token; mark unauthenticated so
+        // initAuth can retry on the next interaction without losing state.
+        authError.value = error.message || 'Network error — will retry'
+      }
     } finally {
       isLoading.value = false
     }

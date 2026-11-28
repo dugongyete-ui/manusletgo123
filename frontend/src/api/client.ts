@@ -135,18 +135,35 @@ const refreshAuthToken = async (): Promise<string | null> => {
       throw new Error('Invalid refresh response');
     }
   } catch (refreshError) {
-    // Refresh token failed, clear tokens and redirect to login
-    clearStoredTokens();
-    delete apiClient.defaults.headers.Authorization;
-    
-    processQueue(refreshError, null);
-    
-    // Emit logout event
-    window.dispatchEvent(new CustomEvent('auth:logout'));
-    
-    // Redirect to login page
-    redirectToLogin();
-    
+    // Only treat the refresh as REJECTED when the server actually answered
+    // (401/400 = the refresh token itself is invalid/expired). A network
+    // failure (timeout / connection dropped / "starting" 503 on a sleeping
+    // Vercel lambda) previously logged the user out and threw away BOTH
+    // tokens mid-chat — the "suddenly kicked to login" bug. Keep the
+    // refresh token on transient failures so the next request retries.
+    const errAny = refreshError as any;
+    const serverStatus =
+      errAny?.response?.status ?? (typeof errAny?.code === 'number' ? errAny.code : undefined);
+    const serverRejected = typeof serverStatus === 'number' && serverStatus >= 400 && serverStatus < 500;
+
+    if (serverRejected) {
+      clearStoredTokens();
+      delete apiClient.defaults.headers.Authorization;
+
+      processQueue(refreshError, null);
+
+      // Emit logout event
+      window.dispatchEvent(new CustomEvent('auth:logout'));
+
+      // Redirect to login page
+      redirectToLogin();
+    } else {
+      // Transient failure — release queued requests so they retry with the
+      // still-stored refresh token instead of being rejected forever.
+      processQueue(refreshError, null);
+      console.warn('Token refresh hit a transient failure — tokens kept for retry:', refreshError);
+    }
+
     throw refreshError;
   } finally {
     isRefreshing = false;
