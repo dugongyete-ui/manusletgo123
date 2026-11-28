@@ -79,7 +79,7 @@
 
 <script setup lang="ts">
 import { X, Download, File } from 'lucide-vue-next';
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
 import type { FileInfo } from '../api/file';
 import { getFileDownloadUrl } from '../api/file';
@@ -185,4 +185,14 @@ watch(visible, (newVisible) => {
         }
     }
 });
+
+// Phone/browser BACK button pops the overlay history entry pushed on show —
+// close this panel in response instead of navigating away from the chat.
+// (The entry was consumed by the pop itself, so releaseOverlayEntry inside
+// hideSessionFileList is a no-op here.)
+const onPopState = () => {
+    if (visible.value) visible.value = false;
+};
+onMounted(() => window.addEventListener('popstate', onPopState));
+onBeforeUnmount(() => window.removeEventListener('popstate', onPopState));
 </script>
